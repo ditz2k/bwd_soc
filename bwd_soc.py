@@ -52,44 +52,10 @@ dvSwt = context.devices.get('Switcher')
 # if context.devices.has('dvHW'):
 dvTV = context.devices.get('dvHW')
 
-TV_HOST = "192.168.12.32"
-TV_PORT = 8002
-
 decoders = [decD01, decD02, decD03, decD04, decD05, decD06,
             decD07, decD08, decD09, decD10, decD11, decD12]
 
-decIP   = [ "192.168.0.21", "192.168.0.22", "192.168.0.23", "192.168.0.24", "192.168.0.25", "192.168.0.26",
-            "192.168.0.27", "192.168.0.28", "192.168.0.29", "192.168.0.30", "192.168.0.31", "192.168.0.32" ]
-
 streamId = [ 301, 302, 303, 304, 305, 306 ]
-
-tvPowerOn = [ "AA 11 01 01 13", 
-             "AA 11 02 01 14",
-             "AA 11 03 01 15",
-             "AA 11 04 01 16",
-             "AA 11 05 01 17",
-             "AA 11 06 01 18",
-             "AA 11 07 01 19",
-             "AA 11 08 01 1A",
-             "AA 11 09 01 1B",
-             "AA 11 0A 01 1C",
-             "AA 11 0B 01 1D",
-             "AA 11 0C 01 1E",
-             "AA 11 0D 01 1F"]
-
-tvPowerOff = [ "AA 11 01 00 12",
-             "AA 11 02 00 13",
-             "AA 11 03 00 14",
-             "AA 11 04 00 15",
-             "AA 11 05 00 16",
-             "AA 11 06 00 17",
-             "AA 11 07 00 18",
-             "AA 11 08 00 19",
-             "AA 11 09 00 1A",
-             "AA 11 0A 00 1B",
-             "AA 11 0B 00 1C",
-             "AA 11 0C 00 1D",
-             "AA 11 0D 00 1E"]
 
 preset_1 = [ [2,3,6,7], 1, 4, 5, 9]
 
@@ -107,27 +73,22 @@ nSelectedPreset = 0
 nSelectedOutput = 0
 
 
-def handlePreset1(e):
-    selectedValue = e.id
+def handlePreset(e):
+    selectedValue = e.id - 2
     printdict = str(e.__dict__)
     if(e.value):
         context.log.info('==> handling preset1')
         context.log.info(printdict)
-        for command in tvPreset1:
-            time.sleep(1)
-            context.log.info(f"Sending command: {command}")
-            dvTV.send(bytes.fromhex(command))
+        for dec in decoders:
+            dec.send(f"sendser:preset{selectedValue}\r")
 
 def handlePowerOn(e):
     selectedValue = e.id
     printdict = str(e.__dict__)
     if(e.value):
-        context.log.info('==> handling power on')
-        context.log.info(printdict)
-        for command in tvPowerOn:
-            time.sleep(1)
-            context.log.info(f"Sending command: {command}")
-            dvTV.send(bytes.fromhex(command))
+        for dec in decoders:
+            dec.send(f"sendser:PowerOn\r")
+
 
 def handlePowerOff(e):
     selectedValue = e.id
@@ -135,59 +96,46 @@ def handlePowerOff(e):
     if(e.value):
         context.log.info('==> handling power off')
         context.log.info(printdict)
-        for command in tvPowerOff:
-            time.sleep(1)
-            context.log.info(f"Sending command: {command}")
-            dvTV.send(bytes.fromhex(command))
-
-def handleSerialPortReturn(e):
-    printdict = str(e.__dict__)
-    #context.log.info('==> handling serial port return')
-    received_data = e.arguments["data"]
-    printdata = received_data.hex(" ")
-    #print(printdict)
-    dvTP.port[1].send_command("^TXT-1,0," + printdata + "\r")
+        for dec in decoders:
+            dec.send(f"sendser:PowerOff\r")
 
 def handleInputChange(e):
-    selectedValue = e.id
+    selectedValue = btnInputs.index(e.id)
     global nselectedPreset
     global nselectedOutput
     printdict = str(e.__dict__)
-    # if(e.value):
-    #     context.log.info('==> handling input change')
-    #     context.log.info(printdict)
-    #     # send command to switch
-    #     for IP in decIP:
-    #         time.sleep(1)
-    #         context.log.info(f"Sending command to switcher for decoder IP: {IP}")
-    #         # dvSwt.send(f"SWITCH {IP}")
-    #         dvTP.port[1].send_command(f"^TXT-1,0,SWITCH {IP}\r")
     if isinstance(nselectedOutput, list):
         for screen in nselectedOutput:
             context.log.info(f"Switching output {screen} to input {selectedValue}")
-            #dvTP.port[1].send_command(f"^TXT-1,0,SWITCH {screen} TO PRESET {nselectedPreset}\r")
-            dvSwt.send(f"SWITCH {screen} TO PRESET {nselectedPreset}")
-            dvSwt.send(f"switch {decIP[screen]} {streamId[selectedValue]}")
-           
+            decoders[screen].send(f"set:{streamId[selectedValue]}\r")
+    else:
+        context.log.info(f"Switching output {nselectedOutput} to input {selectedValue}")
+        decoders[nselectedOutput].send(f"set:{streamId[selectedValue]}\r")
+         
 
-# def handleOutputChange(e):
-#     global nSelectedPreset
-#     global nSelectedOutput
-#     selectedValue = e.id
-#     nSelectedPreset = selectedValue // 10
-#     nSelectedOutput = selectedValue % 10
+def handleOutputChange(e):
+    global nSelectedPreset
+    global nSelectedOutput
+    selectedValue = e.id
+    nSelectedPreset = selectedValue // 10
+    nSelectedOutput = selectedValue % 10
 
 dvTP.port[1].button[1].watch(handlePowerOn)
 dvTP.port[1].button[2].watch(handlePowerOff)
-dvTP.port[1].button[3].watch(handlePreset1)
-dvTP.port[1].button[4].watch(handleInputChange)
+dvTP.port[1].button[3].watch(handlePreset)
+dvTP.port[1].button[4].watch(handlePreset)
+dvTP.port[1].button[5].watch(handlePreset)
+# dvTP.port[1].button[4].watch(handleInputChange)
 
-dvTV.receive.listen(handleSerialPortReturn)
+# dvTV.receive.listen(handleSerialPortReturn)
 
 
 
 for btn in displayOutput:
     dvTP.port[1].button[btn].watch(handleOutputChange)
+
+for btn in btnInputs:
+    dvTP.port[1].button[btn].watch(handleInputChange)
 
 
 # leave this as the last line in the Python script
